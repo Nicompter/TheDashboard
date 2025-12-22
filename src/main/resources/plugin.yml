@@ -1,0 +1,4 @@
+name: TheDashboard
+version: "1.0"
+main: de.nicompter.theDashboard.TheDashboard
+api-version: '1.21'

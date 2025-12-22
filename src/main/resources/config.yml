@@ -1,0 +1,6 @@
+# Webserver-Konfiguration
+webserver:
+  port: 4646
+  password: "YOUR_SECURE_PASSWORD"
+  # Sprache der Weboberfläche: "de" oder "en"
+  language: "de"

@@ -1,0 +1,74 @@
+// build.gradle (Groovy)
+plugins {
+    id 'java'
+    id 'com.github.johnrengelman.shadow' version '8.1.1'
+    id 'xyz.jpenilla.run-paper' version '2.3.1'
+}
+
+group = 'de.nicompter'
+version = '1.0'
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'papermc-repo'
+        url = 'https://repo.papermc.io/repository/maven-public/'
+    }
+}
+
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT'
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    implementation 'org.json:json:20240303'
+}
+
+def targetJavaVersion = 21
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(targetJavaVersion)
+    }
+    sourceCompatibility = JavaVersion.toVersion(targetJavaVersion)
+    targetCompatibility = JavaVersion.toVersion(targetJavaVersion)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release.set(targetJavaVersion)
+    options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked', '-Xdiags:verbose']
+}
+
+tasks {
+    shadowJar {
+        archiveClassifier.set('')
+
+        // Relocations vorerst entfernt, da ASM/Remapper Java 21 Bytecode nicht unterstützt
+        // relocate 'org.json', 'de.nicompter.shadow.org.json'
+        // relocate 'org.nanohttpd', 'de.nicompter.shadow.org.nanohttpd'
+
+        // Minimize deaktiviert, da es mit Java 21 zu "Unsupported class file major version 65" führen kann
+        // (UnusedTracker/jdependency/ASM-Support). Bei Bedarf später mit kompatibler Version wieder aktivieren.
+        // minimize {
+        //     exclude(dependency('org.nanohttpd:nanohttpd'))
+        //     exclude(dependency('org.json:json'))
+        // }
+    }
+
+    build {
+        dependsOn shadowJar
+    }
+
+    // Optional: doppeltes Artefakt vermeiden
+    jar {
+        enabled = false
+    }
+}
+
+processResources {
+    def props = [version: version]
+    inputs.properties props
+    filteringCharset 'UTF-8'
+    filesMatching('plugin.yml') {
+        expand props
+    }
+}
