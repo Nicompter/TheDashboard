@@ -20,8 +20,8 @@ repositories {
 
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT'
-    implementation 'org.nanohttpd:nanohttpd:2.3.1'
-    implementation 'org.json:json:20240303'
+    implementation 'org.json:json:20260814'
+    implementation 'org.bstats:bstats-bukkit:3.2.1'
 }
 
 def targetJavaVersion = 21
@@ -47,7 +47,7 @@ tasks {
         // Mitgelieferte Bibliotheken in eigenen Namespace verschieben,
         // damit sie nicht mit anderen Plugins kollidieren (Shadow 8.3+ kann Java-21-Bytecode)
         relocate 'org.json', 'de.nicompter.theDashboard.libs.json'
-        relocate 'fi.iki.elonen', 'de.nicompter.theDashboard.libs.nanohttpd'
+        relocate 'org.bstats', 'de.nicompter.theDashboard.libs.bstats'
 
     }
 

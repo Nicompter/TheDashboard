@@ -1,3 +1,6 @@
+'use strict';
+
+// ---------- Sprache ----------
 (function () {
     const stored = localStorage.getItem('dashboardLang');
     const htmlLang = document.documentElement.lang;
@@ -5,579 +8,446 @@
     window.__LANG = (stored === 'en' || stored === 'de') ? stored : base;
     document.documentElement.lang = window.__LANG;
 })();
+
+const $ = (id) => document.getElementById(id);
+
+const TEXT_IDS = {
+    brandSubtitle: 'brandSubtitle', logoutBtn: 'logout', changePwBtn: 'changePassword', liveText: 'liveWaiting',
+    titleOnlinePlayers: 'onlinePlayers', manualRefreshBtn: 'manualRefresh', playersEmpty: 'noPlayersOnline',
+    serverTitle: 'server', playersLabel: 'players', tps1mLabel: 'tps1m', restartBtn: 'restartServer',
+    stopBtn: 'stopServer', whitelistTitle: 'whitelist', whitelistEmpty: 'whitelistEmpty', bannedTitle: 'bannedPlayers',
+    bannedEmpty: 'bannedEmpty', opsTitle: 'operators', opsEmpty: 'operatorsEmpty', consoleTitle: 'console',
+    sendBtn: 'send', loginTitle: 'loginTitle', loginHint: 'loginHint', loginBtn: 'loginButton', tokenTip: 'tokenTip',
+    setupTitle: 'setupTitle', chooseLanguageLabel: 'chooseLanguage', savePwBtn: 'save', cancelPwBtn: 'cancel',
+    setupNote: 'setupNote', offlineTitle: 'offlineTitle', offlineDesc: 'offlineDesc', retryBtn: 'retry'
+};
+const PLACEHOLDER_IDS = {
+    cmdInput: 'inputPlaceholder', password: 'passwordPlaceholder', currentPassword: 'currentPasswordPlaceholder',
+    newPassword: 'newPasswordPlaceholder', newPassword2: 'repeatPlaceholder'
+};
+
 function applyI18n() {
-    document.getElementById('brandSubtitle').textContent = t('brandSubtitle');
-    document.getElementById('logoutBtn').textContent = t('logout');
-    document.getElementById('liveText').textContent = t('liveWaiting');
-    document.getElementById('titleOnlinePlayers').textContent = t('onlinePlayers');
-    document.getElementById('manualRefreshBtn').textContent = t('manualRefresh');
-    document.getElementById('playersEmpty').textContent = t('noPlayersOnline');
-    document.getElementById('serverTitle').textContent = t('server');
-    document.getElementById('playersLabel').textContent = t('players');
-    document.getElementById('tps1mLabel').textContent = t('tps1m');
-    document.getElementById('restartBtn').textContent = t('restartServer');
-    document.getElementById('stopBtn').textContent = t('stopServer');
-    document.getElementById('whitelistTitle').textContent = t('whitelist');
-    document.getElementById('whitelistEmpty').textContent = t('whitelistEmpty');
-    document.getElementById('bannedTitle').textContent = t('bannedPlayers');
-    document.getElementById('bannedEmpty').textContent = t('bannedEmpty');
-    document.getElementById('opsTitle').textContent = t('operators');
-    document.getElementById('opsEmpty').textContent = t('operatorsEmpty');
-    document.getElementById('consoleTitle').textContent = t('console');
-    document.getElementById('cmdInput').placeholder = t('inputPlaceholder');
-    document.getElementById('sendBtn').textContent = t('send');
-    document.getElementById('loginTitle').textContent = t('loginTitle');
-    document.getElementById('loginHint').textContent = t('loginHint');
-    document.getElementById('password').placeholder = t('passwordPlaceholder');
-    document.getElementById('loginBtn').textContent = t('loginButton');
-    document.getElementById('loginError').textContent = t('loginError');
-    document.getElementById('tokenTip').textContent = t('tokenTip');
-    document.getElementById('setupTitle').textContent = t('setupTitle');
-    document.getElementById('setupHint').textContent = t('setupHint');
-    document.getElementById('chooseLanguageLabel').textContent = t('chooseLanguage');
-    document.getElementById('newPassword').placeholder = t('newPasswordPlaceholder');
-    document.getElementById('newPassword2').placeholder = t('repeatPlaceholder');
-    document.getElementById('savePwBtn').textContent = t('save');
-    document.getElementById('setupNote').textContent = t('setupNote');
-    document.getElementById('offlineTitle').textContent = t('offlineTitle');
-    document.getElementById('offlineDesc').textContent = t('offlineDesc');
-    document.getElementById('retryBtn').textContent = t('retry');
-    document.documentElement.lang = (window.__LANG || 'de');
+    for (const [id, key] of Object.entries(TEXT_IDS)) { const el = $(id); if (el) el.textContent = t(key); }
+    for (const [id, key] of Object.entries(PLACEHOLDER_IDS)) { const el = $(id); if (el) el.placeholder = t(key); }
+    $('addWlBtn').title = t('addPlayer');
+    $('addOpBtn').title = t('addOperator');
+    $('setupHint').textContent = t(forcedPasswordChange ? 'setupHintForced' : 'setupHint');
+    document.documentElement.lang = window.__LANG || 'de';
+    if (lastState) renderState(lastState);
 }
-function setLang(lang) { window.__LANG = (lang === 'en') ? 'en' : 'de'; localStorage.setItem('dashboardLang', window.__LANG); applyI18n(); highlightLang(); }
+function setLang(lang) {
+    window.__LANG = (lang === 'en') ? 'en' : 'de';
+    localStorage.setItem('dashboardLang', window.__LANG);
+    applyI18n();
+    highlightLang();
+}
 function highlightLang() {
-    const l = (window.__LANG || 'de');
-    document.getElementById('btnLangDe').classList.toggle('active', l === 'de');
-    document.getElementById('btnLangEn').classList.toggle('active', l === 'en');
+    const l = window.__LANG || 'de';
+    $('btnLangDe').classList.toggle('active', l === 'de');
+    $('btnLangEn').classList.toggle('active', l === 'en');
 }
 
-
+// ---------- Zustand ----------
 const POLL_INTERVAL_MS = 2000;
 const LOG_POLL_MS = 1000;
+const MAX_LOG_LINES = 2000;
+const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
 let pollTimer = null;
 let logTimer = null;
-let lastPlayersHash = "";
+let lastPlayersKey = '';
+let lastState = null;
+let logCursor = 0;
+let forcedPasswordChange = false;
 
-function toggleOverlay(show) {
-    const o = document.getElementById('loginOverlay');
-    if (show) o.classList.add('visible'); else o.classList.remove('visible');
+function getToken() { return localStorage.getItem('dashboardSession'); }
+function setToken(tok) { if (tok) localStorage.setItem('dashboardSession', tok); else localStorage.removeItem('dashboardSession'); }
+
+// ---------- API ----------
+class ApiError extends Error {
+    constructor(status, code, message, retryAfter) { super(message); this.status = status; this.code = code; this.retryAfter = retryAfter; }
 }
 
-function toggleSetup(show) {
-    const o = document.getElementById('setupOverlay');
-    if (show) o.classList.add('visible'); else o.classList.remove('visible');
+async function api(path, { method = 'GET', body, auth = true } = {}) {
+    const headers = {};
+    if (auth) {
+        const tok = getToken();
+        if (!tok) throw new ApiError(401, 'unauthorized', 'not logged in');
+        headers['Authorization'] = 'Bearer ' + tok;
+    }
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    let res;
+    try {
+        res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
+    } catch (e) {
+        throw new ApiError(0, 'network', String(e));
+    }
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* kein JSON */ }
+    if (!res.ok) {
+        const err = new ApiError(res.status, data && data.error || 'http_' + res.status, data && data.message || res.statusText, data && data.retryAfter);
+        if (auth && res.status === 401) onSessionLost();
+        if (auth && err.code === 'must_change_password') openChangePassword(true);
+        throw err;
+    }
+    return data;
 }
 
+function errorText(err) {
+    if (!err) return t('actionFailed');
+    if (err.code === 'network') return t('connInterrupted');
+    const key = 'err_' + err.code;
+    const txt = t(key);
+    if (txt !== key) return txt.replace('{s}', err.retryAfter != null ? err.retryAfter : '?');
+    return t('actionFailed') + (err.message ? ': ' + err.message : '');
+}
+
+// ---------- Overlays ----------
+function showOverlay(id, show) { $(id).classList.toggle('visible', !!show); }
 function toggleOffline(show) {
-    const lo = document.getElementById('loginOverlay');
-    const so = document.getElementById('setupOverlay');
-    const oo = document.getElementById('offlineOverlay');
-    // Wenn Login oder Setup sichtbar ist, Offline-Overlay verstecken
-    if (lo.classList.contains('visible') || so.classList.contains('visible')) {
-        oo.classList.remove('visible');
+    if ($('loginOverlay').classList.contains('visible') || $('setupOverlay').classList.contains('visible')) {
+        showOverlay('offlineOverlay', false);
         return;
     }
-    if (show) oo.classList.add('visible'); else oo.classList.remove('visible');
+    showOverlay('offlineOverlay', show);
 }
-
 function setLiveState(state, text) {
-    const dot = document.getElementById('liveDot');
-    const tEl = document.getElementById('liveText');
+    const dot = $('liveDot');
     dot.classList.remove('ok', 'warn');
-    if (state === 'ok') dot.classList.add('ok');
-    if (state === 'warn') dot.classList.add('warn');
-    tEl.textContent = text || '';
+    if (state) dot.classList.add(state);
+    $('liveText').textContent = text || '';
+}
+function showError(elId, text) { const el = $(elId); el.textContent = text || ''; el.style.display = text ? 'block' : 'none'; }
+
+// ---------- Login / Logout ----------
+async function login() {
+    const pw = $('password').value;
+    if (!pw) return;
+    $('loginBtn').disabled = true;
+    try {
+        const data = await api('/auth/login', { method: 'POST', body: { password: pw }, auth: false });
+        $('password').value = '';
+        showError('loginError', '');
+        setToken(data.token);
+        showOverlay('loginOverlay', false);
+        if (data.mustChangePassword) openChangePassword(true); else startPolling();
+    } catch (e) {
+        showError('loginError', errorText(e));
+    } finally {
+        $('loginBtn').disabled = false;
+    }
 }
 
-function login() {
-    const token = document.getElementById('password').value.trim();
-    if (!token) return;
-    localStorage.setItem('dashboardToken', token);
-    document.getElementById('password').value = '';
-    document.getElementById('loginError').style.display = 'none';
-    toggleOverlay(false);
-    toggleOffline(false);
-    startPolling();
-}
-
-function logout() {
-    localStorage.removeItem('dashboardToken');
-    stopPolling();
+async function logout() {
+    try { await api('/auth/logout', { method: 'POST' }); } catch (_) { /* egal */ }
+    setToken(null);
+    onSessionLost();
     setLiveState('warn', t('loggedOut'));
-    toggleOffline(false);
-    toggleOverlay(true);
 }
 
-function manualRefresh() { fetchPlayers(true); fetchBanned(true); fetchOps(true); fetchWhitelistStatus(true); fetchTPS(true); }
+function onSessionLost() {
+    stopPolling();
+    setToken(null);
+    showOverlay('setupOverlay', false);
+    showOverlay('offlineOverlay', false);
+    showOverlay('loginOverlay', true);
+    setLiveState('warn', t('notLoggedIn'));
+}
 
+// ---------- Passwort ändern ----------
+function openChangePassword(forced) {
+    forcedPasswordChange = forced === true;
+    stopPollingIf(forcedPasswordChange);
+    $('currentPassword').style.display = forcedPasswordChange ? 'none' : '';
+    $('cancelPwBtn').style.display = forcedPasswordChange ? 'none' : '';
+    $('setupHint').textContent = t(forcedPasswordChange ? 'setupHintForced' : 'setupHint');
+    ['currentPassword', 'newPassword', 'newPassword2'].forEach(id => { $(id).value = ''; });
+    showError('setupError', '');
+    highlightLang();
+    showOverlay('offlineOverlay', false);
+    showOverlay('setupOverlay', true);
+    if (forcedPasswordChange) setLiveState('warn', t('setupRequired'));
+}
+function stopPollingIf(cond) { if (cond) stopPolling(); }
+function closeChangePassword() {
+    if (forcedPasswordChange) return;
+    showOverlay('setupOverlay', false);
+}
+
+async function setNewPassword() {
+    const cur = $('currentPassword').value;
+    const p1 = $('newPassword').value;
+    const p2 = $('newPassword2').value;
+    if (!p1 || !p2 || (!forcedPasswordChange && !cur)) return showError('setupError', t('setupPasswordMissing'));
+    if (p1 !== p2) return showError('setupError', t('setupPasswordMismatch'));
+    if (p1.length < 8) return showError('setupError', t('err_password_too_short'));
+    $('savePwBtn').disabled = true;
+    try {
+        const data = await api('/auth/change-password', {
+            method: 'POST',
+            body: { currentPassword: cur, newPassword: p1, language: window.__LANG || 'de' }
+        });
+        setToken(data.token);
+        localStorage.setItem('dashboardLang', window.__LANG || 'de');
+        const wasForced = forcedPasswordChange;
+        forcedPasswordChange = false;
+        showOverlay('setupOverlay', false);
+        if (!wasForced) alert(t('passwordChanged'));
+        startPolling();
+    } catch (e) {
+        showError('setupError', errorText(e));
+    } finally {
+        $('savePwBtn').disabled = false;
+    }
+}
+
+// ---------- Polling ----------
 function startPolling() {
     stopPolling();
     setLiveState('ok', 'Live');
-    fetchPlayers();
-    fetchBanned();
-    fetchOps();
-    fetchWhitelistStatus();
-    fetchTPS();
+    fetchState();
     fetchLogs();
-    pollTimer = setInterval(() => { fetchPlayers(); fetchBanned(); fetchOps(); fetchWhitelistStatus(); fetchTPS(); }, POLL_INTERVAL_MS);
+    pollTimer = setInterval(fetchState, POLL_INTERVAL_MS);
     logTimer = setInterval(fetchLogs, LOG_POLL_MS);
 }
-
 function stopPolling() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     if (logTimer) { clearInterval(logTimer); logTimer = null; }
 }
+function manualRefresh() { fetchState(); }
+function retryConnect() { fetchState(); fetchLogs(); }
 
-async function fetchPlayers(isManual) {
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) { stopPolling(); toggleOverlay(true); return; }
+async function fetchState() {
+    if (!getToken()) return;
     try {
-        const res = await fetch('/players', { headers: { 'Authorization': 'Bearer ' + token } });
-        if (res.status === 401) {
-            document.getElementById('loginError').style.display = 'block';
-            logout();
-            return;
-        }
-        if (!res.ok) {
-            setLiveState('warn', t('serverError'));
-            return;
-        }
-        const players = await res.json();
-        renderPlayers(players);
+        const state = await api('/state');
+        lastState = state;
+        renderState(state);
         setLiveState('ok', 'Live');
-        document.getElementById('lastUpdated').textContent = new Date().toLocaleTimeString();
+        $('lastUpdated').textContent = new Date().toLocaleTimeString();
         toggleOffline(false);
     } catch (e) {
-        setLiveState('warn', t('connInterrupted'));
-        toggleOffline(true);
+        if (e.status === 401 || e.code === 'must_change_password') return;
+        setLiveState('warn', e.code === 'network' ? t('connInterrupted') : t('serverError'));
+        if (e.code === 'network') toggleOffline(true);
     }
 }
 
-async function fetchTPS() {
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) { return; }
-    try {
-        const res = await fetch('/tps', { headers: { 'Authorization': 'Bearer ' + token } });
-        if (!res.ok) return;
-        const data = await res.json();
-        const v = typeof data.tps1m === 'number' ? Math.min(20, data.tps1m) : null;
-        const el = document.getElementById('tps1m');
-        el.textContent = v != null && !Number.isNaN(v) ? v.toFixed(2) : '—';
-    } catch (_) { /* ignore */ }
-}
-
-async function fetchBanned() {
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) { return; }
-    try {
-        const res = await fetch('/banned', { headers: { 'Authorization': 'Bearer ' + token } });
-        if (!res.ok) return;
-        const list = await res.json();
-        renderBanned(list);
-    } catch (_) { /* ignore */ }
-}
-
-async function fetchOps() {
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) { return; }
-    try {
-        const res = await fetch('/ops', { headers: { 'Authorization': 'Bearer ' + token } });
-        if (!res.ok) return;
-        const list = await res.json();
-        renderOps(list);
-    } catch (_) { /* ignore */ }
-}
-
-// Whitelist
-async function fetchWhitelistStatus() {
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) return;
-    try {
-        const res = await fetch('/whitelist/status', { headers: { 'Authorization': 'Bearer ' + token } });
-        if (!res.ok) return;
-        const data = await res.json();
-        const enabled = !!(data && data.enabled);
-        const toggle = document.getElementById('whitelistToggle');
-        const card = document.getElementById('whitelistCard');
-        toggle.checked = enabled;
-        card.style.display = enabled ? '' : 'none';
-        if (enabled) { fetchWhitelistList(); }
-    } catch (_) { /* ignore */ }
-}
-async function fetchWhitelistList() {
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) return;
-    try {
-        const res = await fetch('/whitelist/list', { headers: { 'Authorization': 'Bearer ' + token } });
-        if (!res.ok) return;
-        const list = await res.json();
-        renderWhitelist(list || []);
-    } catch (_) { /* ignore */ }
-}
-function renderWhitelist(list) {
-    const wrap = document.getElementById('whitelist');
-    const empty = document.getElementById('whitelistEmpty');
-    wrap.innerHTML = '';
-    if (!list || list.length === 0) { empty.style.display = 'block'; return; }
-    empty.style.display = 'none';
-    list.forEach(nameRaw => {
-        const name = String(nameRaw);
-        const row = document.createElement('div');
-        row.className = 'player';
-        row.innerHTML = `
-                    <div class="player-info">
-                                <div class="avatar"><img alt="" src="https://mineskin.eu/helm/${encodeURIComponent(name)}/32.png" onerror="this.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='"></div>
-                                <div>
-                                    <div style="font-weight:700; display:flex; gap:8px; align-items:center;">
-                                        ${name}
-                                        <span class="pill" title="${t('whitelist')}">${t('wl')}</span>
-                                    </div>
-                                    <div class="muted">${t('whitelist')}</div>
-                                </div>
-                            </div>
-                            <div class="player-actions">
-                                <button class="icon-btn small" title="${t('wlRemoveConfirm')}" onclick="doWhitelistRemove('${encodeURIComponent(name)}')">🗑️</button>
-                            </div>
-                    `;
-        wrap.appendChild(row);
-    });
-}
-async function toggleWhitelist(enabled) {
-    const token = localStorage.getItem('dashboardToken');
-    const card = document.getElementById('whitelistCard');
-    if (!token) { toggleOverlay(true); return; }
-    try {
-        await fetch('/whitelist/enable', {
-            method: 'POST',
-            headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ enabled: !!enabled })
-        });
-        if (enabled) { card.style.display = ''; fetchWhitelistList(); }
-        else { card.style.display = 'none'; }
-    } catch (_) { toggleOffline(true); }
-}
-function addWhitelistDialog() {
-    const name = (prompt(t('wlAddPrompt'), '') || '').trim();
-    if (!name) return;
-    callPlayerEndpoint('/whitelist/add', encodeURIComponent(name));
-    setTimeout(fetchWhitelistList, 300);
-}
-function doWhitelistRemove(name) {
-    const ok = confirm(t('wlRemoveConfirm'));
-    if (!ok) return;
-    callPlayerEndpoint('/whitelist/remove', name);
-    setTimeout(fetchWhitelistList, 300);
-}
-
-function hashList(arr) { return arr.map(p => typeof p === 'string' ? p : p.name).join('|'); }
-
-function renderPlayers(players) {
-    const wrap = document.getElementById('players');
-    const empty = document.getElementById('playersEmpty');
-    wrap.innerHTML = '';
-    if (!players || players.length === 0) {
-        empty.style.display = 'block';
-        document.getElementById('count').textContent = '0';
-        return;
+// ---------- Darstellung (nur DOM-APIs, kein innerHTML mit Daten) ----------
+function el(tag, props, ...children) {
+    const e = document.createElement(tag);
+    if (props) {
+        for (const [k, v] of Object.entries(props)) {
+            if (k === 'class') e.className = v;
+            else if (k === 'style') e.style.cssText = v;
+            else if (k === 'dataset') Object.assign(e.dataset, v);
+            else e.setAttribute(k, v);
+        }
     }
-    empty.style.display = 'none';
-    document.getElementById('count').textContent = String(players.length);
-    const currentHash = hashList(players);
-    const changed = currentHash !== lastPlayersHash;
-    lastPlayersHash = currentHash;
+    for (const c of children) if (c != null) e.append(c);
+    return e;
+}
 
-    players.forEach(p => {
-        const name = typeof p === 'string' ? p : p.name;
-        const isOp = typeof p === 'object' && !!p.op;
-        const row = document.createElement('div');
-        row.className = 'player';
-        row.innerHTML = `
-                    <div class="player-info">
-                                <div class="avatar"><img alt="" src="https://mineskin.eu/helm/${encodeURIComponent(name)}/32.png" onerror="this.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='"></div>
-                                <div>
-                                    <div style="font-weight:700; display:flex; align-items:center; gap:8px;">
-                                        ${name}
-                                        ${isOp ? `<span class="pill" title="${t('operator')}">OP</span>` : ''}
-                                    </div>
-                                    <div class="muted">${t('player')}</div>
-                                </div>
-                            </div>
-                            <div class="player-actions">
-                                <button class="icon-btn small" title="Kick" onclick="doKick('${encodeURIComponent(name)}')">⚡</button>
-                                <button class="icon-btn small danger" title="Ban" onclick="doBan('${encodeURIComponent(name)}')">🔨</button>
-                                ${isOp ? `<button class="icon-btn small" title="Deop" onclick="doDeop('${encodeURIComponent(name)}')">🚫</button>` : `<button class="icon-btn small" title="Op" onclick="doOp('${encodeURIComponent(name)}')">⭐</button>`}
-                        </div>
-                    `;
-        wrap.appendChild(row);
-    });
+function avatar(name) {
+    const img = el('img', { alt: '', src: 'https://mineskin.eu/helm/' + encodeURIComponent(name) + '/32.png' });
+    img.addEventListener('error', () => { img.src = BLANK_IMG; }, { once: true });
+    return el('div', { class: 'avatar' }, img);
+}
 
-    if (changed) {
+function actionBtn(icon, title, action, name, danger) {
+    return el('button', { class: 'icon-btn small' + (danger ? ' danger' : ''), title, dataset: { action, arg: name } }, icon);
+}
+
+function playerRow({ name, pill, pillTitle, subtitle, subtitleTitle, buttons, rowTitle }) {
+    const nameLine = el('div', { style: 'font-weight:700; display:flex; gap:8px; align-items:center;' }, name);
+    if (pill) nameLine.append(el('span', { class: 'pill', title: pillTitle || '' }, pill));
+    const sub = el('div', { class: 'muted' }, subtitle || '');
+    if (subtitleTitle) {
+        sub.title = subtitleTitle;
+        sub.style.cssText = 'max-width:520px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+    }
+    const row = el('div', { class: 'player' },
+        el('div', { class: 'player-info' }, avatar(name), el('div', null, nameLine, sub)),
+        el('div', { class: 'player-actions' }, ...buttons));
+    if (rowTitle) row.title = rowTitle;
+    return row;
+}
+
+function renderList(wrapId, emptyId, items, makeRow) {
+    const wrap = $(wrapId);
+    wrap.replaceChildren(...(items || []).map(makeRow));
+    $(emptyId).style.display = (items && items.length) ? 'none' : 'block';
+}
+
+function renderState(s) {
+    const players = s.players || [];
+    $('count').textContent = s.maxPlayers ? players.length + ' / ' + s.maxPlayers : String(players.length);
+    $('tps1m').textContent = typeof s.tps === 'number' ? s.tps.toFixed(2) : '—';
+    $('mcVersion').textContent = s.version ? 'Minecraft ' + s.version : '';
+
+    renderList('players', 'playersEmpty', players, p => playerRow({
+        name: p.name, pill: p.op ? 'OP' : null, pillTitle: t('operator'), subtitle: t('player'),
+        buttons: [
+            actionBtn('⚡', 'Kick', 'doKick', p.name),
+            actionBtn('🔨', 'Ban', 'doBan', p.name, true),
+            p.op ? actionBtn('🚫', 'Deop', 'doDeop', p.name) : actionBtn('⭐', 'Op', 'doOp', p.name)
+        ]
+    }));
+    const key = players.map(p => p.name).join('|');
+    if (key !== lastPlayersKey) {
+        const wrap = $('players');
         wrap.style.transition = 'filter .2s ease, transform .2s ease';
         wrap.style.filter = 'brightness(1.1)';
         wrap.style.transform = 'scale(1.01)';
         setTimeout(() => { wrap.style.filter = ''; wrap.style.transform = ''; }, 180);
+        lastPlayersKey = key;
     }
+
+    renderList('banned', 'bannedEmpty', s.banned || [], b => {
+        const expires = typeof b.expires === 'number' ? new Date(b.expires) : null;
+        const reason = b.reason || '';
+        return playerRow({
+            name: b.name, pill: expires ? expires.toLocaleDateString() : 'perma', pillTitle: t('expiry'),
+            subtitle: reason || '—', subtitleTitle: reason || ' ',
+            rowTitle: t('reason') + ': ' + (reason || '—') + '\n' + t('expiry') + ': ' + (expires ? expires.toLocaleString() : t('permanent')),
+            buttons: [actionBtn('♻️', t('unban'), 'doUnban', b.name)]
+        });
+    });
+
+    renderList('ops', 'opsEmpty', s.ops || [], name => playerRow({
+        name, pill: 'OP', pillTitle: t('operator'), subtitle: t('operator'),
+        buttons: [actionBtn('🚫', 'Deop', 'doDeop', name)]
+    }));
+
+    const wl = s.whitelist || { enabled: false, players: [] };
+    $('whitelistToggle').checked = !!wl.enabled;
+    $('whitelistCard').style.display = wl.enabled ? '' : 'none';
+    renderList('whitelist', 'whitelistEmpty', wl.players || [], name => playerRow({
+        name, pill: t('wl'), pillTitle: t('whitelist'), subtitle: t('whitelist'),
+        buttons: [actionBtn('🗑️', t('wlRemoveConfirm'), 'doWhitelistRemove', name)]
+    }));
 }
 
-function renderBanned(list) {
-    const wrap = document.getElementById('banned');
-    const empty = document.getElementById('bannedEmpty');
-    wrap.innerHTML = '';
-    if (!list || list.length === 0) { empty.style.display = 'block'; return; }
-    empty.style.display = 'none';
-    list.forEach(item => {
-        const name = item && item.name ? item.name : String(item);
-        const reason = item && item.reason ? item.reason : '';
-        const expiresMs = (item && typeof item.expires === 'number') ? item.expires : null;
-        const expiresTxt = expiresMs ? new Date(expiresMs).toLocaleString() : t('permanent');
-        const title = `${t('reason')}: ${reason || '—'}
-${t('expiry')}: ${expiresTxt}`;
-        const row = document.createElement('div');
-        row.className = 'player';
-        row.title = title;
-        row.innerHTML = `
-                    <div class="player-info">
-                                <div class="avatar"><img alt="" src="https://mineskin.eu/helm/${encodeURIComponent(name)}/32.png" onerror="this.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='"></div>
-                                <div>
-                                    <div style="font-weight:700; display:flex; gap:8px; align-items:center;">
-                                        ${name}
-                                        <span class="pill" title="${t('expiry')}">${expiresMs ? new Date(expiresMs).toLocaleDateString() : 'perma'}</span>
-                                    </div>
-                                    <div class="muted" style="max-width:520px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${reason ? reason.replace(/\\"/g, '&quot;') : ''}">${reason || '—'}</div>
-                                </div>
-                            </div>
-                            <div class="player-actions">
-                                <button class="icon-btn small" title="Entbannen" onclick="doUnban('${encodeURIComponent(name)}')">♻️</button>
-                            </div>
-                    `;
-        wrap.appendChild(row);
-    });
-}
-
-function renderOps(list) {
-    const wrap = document.getElementById('ops');
-    const empty = document.getElementById('opsEmpty');
-    wrap.innerHTML = '';
-    if (!list || list.length === 0) { empty.style.display = 'block'; return; }
-    empty.style.display = 'none';
-    list.forEach(nameRaw => {
-        const name = String(nameRaw);
-        const row = document.createElement('div');
-        row.className = 'player';
-        row.innerHTML = `
-                    <div class="player-info">
-                                <div class="avatar"><img alt="" src="https://mineskin.eu/helm/${encodeURIComponent(name)}/32.png" onerror="this.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='"></div>
-                                <div>
-                                    <div style="font-weight:700; display:flex; gap:8px; align-items:center;">
-                                        ${name}
-                                        <span class="pill" title="${t('operator')}">OP</span>
-                                    </div>
-                                    <div class="muted">${t('operator')}</div>
-                                </div>
-                            </div>
-                            <div class="player-actions">
-                                <button class="icon-btn small" title="Deop" onclick="doDeop('${encodeURIComponent(name)}')">🚫</button>
-                            </div>
-                    `;
-        wrap.appendChild(row);
-    });
-}
-
-function escapeHtml(s) {
-    return (s || '').replace(/[&<>"']/g, function (ch) {
-        switch (ch) {
-            case '&': return '&amp;';
-            case '<': return '&lt;';
-            case '>': return '&gt;';
-            case '"': return '&quot;';
-            case "'": return '&#39;';
-            default: return ch;
-        }
-    });
-}
+// ---------- Konsole ----------
 function classify(line) {
-    if (/\\[(SEVERE|ERROR)\\]/.test(line)) return 'log-err';
-    if (/\\bWARN(ING)?\\b|\\[WARN\\]/.test(line)) return 'log-warn';
-    if (/\\bDEBUG\\b|\\[DEBUG\\]/.test(line)) return 'log-debug';
+    if (/\b(ERROR|SEVERE|FATAL)\b/.test(line)) return 'log-err';
+    if (/\bWARN(ING)?\b/.test(line)) return 'log-warn';
+    if (/\bDEBUG\b/.test(line)) return 'log-debug';
     return 'log-info';
 }
+
 async function fetchLogs() {
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) { return; }
+    if (!getToken()) return;
+    let data;
     try {
-        const res = await fetch('/logs', { headers: { 'Authorization': 'Bearer ' + token } });
-        if (!res.ok) return;
-        const data = await res.json();
-        const el = document.getElementById('console');
-        const atBottom = Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight) < 12;
-        const lines = (data.lines || []);
-        // Jede Zeile als farbigen Span + sichtbarer Zeilenumbruch ausgeben
-        const html = lines.map(l => `<span class="${classify(l)}">${escapeHtml(l)}</span>`).join('<br>');
-        el.innerHTML = html;
-        if (atBottom) el.scrollTop = el.scrollHeight;
-    } catch (_) { /* ignore */ }
+        data = await api('/logs?since=' + logCursor);
+    } catch (_) { return; }
+    const box = $('console');
+    const atBottom = Math.abs(box.scrollHeight - box.scrollTop - box.clientHeight) < 12;
+    if (data.reset) box.replaceChildren();
+    const frag = document.createDocumentFragment();
+    for (const line of (data.lines || [])) {
+        frag.append(el('div', { class: classify(line) }, line));
+    }
+    box.append(frag);
+    while (box.childElementCount > MAX_LOG_LINES) box.firstElementChild.remove();
+    logCursor = data.last || 0;
+    if (atBottom || data.reset) box.scrollTop = box.scrollHeight;
 }
 
 async function sendCommand() {
-    const token = localStorage.getItem('dashboardToken');
-    const input = document.getElementById('cmdInput');
+    const input = $('cmdInput');
     const cmd = (input.value || '').trim();
-    if (!token || !cmd) return;
+    if (!cmd) return;
     try {
-        await fetch('/command', {
-            method: 'POST',
-            headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ cmd })
-        });
+        const r = await api('/command', { method: 'POST', body: { cmd } });
         input.value = '';
-        setTimeout(fetchLogs, 200);
-    } catch (_) { toggleOffline(true); }
+        if (r && r.known === false) setLiveState('warn', t('unknownCommand'));
+        setTimeout(fetchLogs, 300);
+    } catch (e) {
+        alert(errorText(e));
+    }
 }
 
-async function callPlayerEndpoint(path, name, extra) {
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) { toggleOverlay(true); return; }
-    name = decodeURIComponent(name);
+// ---------- Aktionen ----------
+async function playerAction(path, name, extra) {
     try {
-        const params = Object.assign({ name }, extra || {});
-        await fetch(path, {
-            method: 'POST',
-            headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify(params)
-        });
-        setTimeout(() => { fetchPlayers(); fetchBanned(); fetchOps(); }, 300);
-    } catch (_) { toggleOffline(true); }
+        await api(path, { method: 'POST', body: Object.assign({ name }, extra || {}) });
+    } catch (e) {
+        if (e.status !== 401) alert(errorText(e));
+    }
+    fetchState();
 }
 
 function doKick(name) {
     const r = prompt(t('kickReasonPrompt'), '');
-    callPlayerEndpoint('/kick', name, r ? { reason: r } : {});
+    if (r === null) return;
+    playerAction('/kick', name, r ? { reason: r } : {});
 }
 function doBan(name) {
-    const ok = confirm(t('banConfirm'));
-    if (!ok) return;
+    if (!confirm(t('banConfirm'))) return;
     const r = prompt(t('banReasonPrompt'), '');
-    callPlayerEndpoint('/ban', name, r ? { reason: r } : {});
+    if (r === null) return;
+    playerAction('/ban', name, r ? { reason: r } : {});
 }
-function doUnban(name) {
-    const ok = confirm(t('unbanConfirm'));
-    if (!ok) return;
-    callPlayerEndpoint('/unban', name);
-}
-function doOp(name) {
-    const ok = confirm(t('opConfirm'));
-    if (!ok) return;
-    callPlayerEndpoint('/op', name);
-}
-function doDeop(name) {
-    const ok = confirm(t('deopConfirm'));
-    if (!ok) return;
-    callPlayerEndpoint('/deop', name);
-}
-
-// Dialog zum Hinzufügen eines Operators per Prompt
+function doUnban(name) { if (confirm(t('unbanConfirm'))) playerAction('/unban', name); }
+function doOp(name) { if (confirm(t('opConfirm'))) playerAction('/op', name); }
+function doDeop(name) { if (confirm(t('deopConfirm'))) playerAction('/deop', name); }
 function addOpDialog() {
     const name = (prompt(t('addOperator') + ':', '') || '').trim();
-    if (!name) return;
-    callPlayerEndpoint('/op', encodeURIComponent(name));
+    if (name) playerAction('/op', name);
+}
+function addWhitelistDialog() {
+    const name = (prompt(t('wlAddPrompt'), '') || '').trim();
+    if (name) playerAction('/whitelist/add', name);
+}
+function doWhitelistRemove(name) { if (confirm(t('wlRemoveConfirm'))) playerAction('/whitelist/remove', name); }
+
+async function toggleWhitelist(enabled) {
+    try {
+        await api('/whitelist/enable', { method: 'POST', body: { enabled: !!enabled } });
+    } catch (e) {
+        if (e.status !== 401) alert(errorText(e));
+    }
+    fetchState();
 }
 
 async function confirmStop() {
-    const ok = confirm(t('stopConfirm'));
-    if (!ok) return;
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) { toggleOverlay(true); return; }
-    try {
-        const res = await fetch('/stop', { headers: { 'Authorization': 'Bearer ' + token } });
-        if (res.status === 200) alert(t('stopOk')); else alert(t('stopErr'));
-    } catch (e) { toggleOffline(true); }
+    if (!confirm(t('stopConfirm'))) return;
+    try { await api('/stop', { method: 'POST' }); alert(t('stopOk')); } catch (e) { alert(t('stopErr') + ': ' + errorText(e)); }
 }
-
-// Neuer: Neustart bestätigen und Endpoint aufrufen
 async function confirmRestart() {
-    const ok = confirm(t('restartConfirm'));
-    if (!ok) return;
-    const token = localStorage.getItem('dashboardToken');
-    if (!token) { toggleOverlay(true); return; }
-    try {
-        const res = await fetch('/restart', { headers: { 'Authorization': 'Bearer ' + token } });
-        if (res.status === 200) alert(t('restartOk')); else alert(t('restartErr'));
-    } catch (e) { toggleOffline(true); }
+    if (!confirm(t('restartConfirm'))) return;
+    try { await api('/restart', { method: 'POST' }); alert(t('restartOk')); } catch (e) { alert(t('restartErr') + ': ' + errorText(e)); }
 }
 
-function retryConnect() {
-    // Sofort versuchen, Daten zu laden; Polling versucht es ohnehin weiter
-    fetchPlayers(true);
-    fetchBanned(true);
-    fetchOps(true);
-    fetchWhitelistStatus(true);
-    fetchLogs();
-}
+// ---------- Ereignisse (statt Inline-Handlern, wegen Content-Security-Policy) ----------
+const ACTIONS = {
+    login, logout, manualRefresh, retryConnect, sendCommand, confirmStop, confirmRestart,
+    addOpDialog, addWhitelistDialog, setNewPassword, closeChangePassword, setLang,
+    openChangePassword: () => openChangePassword(false),
+    doKick, doBan, doUnban, doOp, doDeop, doWhitelistRemove
+};
 
-async function checkAuthSetup() {
-    try {
-        const res = await fetch('/auth/status');
-        if (!res.ok) return false;
-        const data = await res.json();
-        // Sprache aus Server übernehmen, sofern vorhanden oder aus localStorage
-        const stored = localStorage.getItem('dashboardLang');
-        const srvLang = (data && data.language) ? String(data.language) : null;
-        if (stored) { setLang(stored); } else if (srvLang) { setLang(srvLang); } else { applyI18n(); }
-        highlightLang();
-        if (data && data.default) {
-            // Setup erforderlich
-            toggleSetup(true);
-            toggleOverlay(false);
-            setLiveState('warn', t('setupRequired'));
-            return true;
-        }
-    } catch (_) { /* ignore, offline-Overlay kümmert sich wo nötig */ }
-    return false;
-}
+document.addEventListener('click', (ev) => {
+    const target = ev.target.closest('[data-action]');
+    if (!target) return;
+    const fn = ACTIONS[target.dataset.action];
+    if (fn) fn(target.dataset.arg);
+});
+$('whitelistToggle').addEventListener('change', (ev) => toggleWhitelist(ev.target.checked));
+$('cmdInput').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') sendCommand(); });
+$('password').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') login(); });
+$('newPassword2').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') setNewPassword(); });
 
-async function setNewPassword() {
-    const p1 = document.getElementById('newPassword').value.trim();
-    const p2 = document.getElementById('newPassword2').value.trim();
-    const err = document.getElementById('setupError');
-    err.style.display = 'none';
-    err.textContent = '';
-    if (!p1 || !p2) { err.textContent = t('setupPasswordMissing'); err.style.display = 'block'; return; }
-    if (p1 !== p2) { err.textContent = t('setupPasswordMismatch'); err.style.display = 'block'; return; }
-    if (p1 === 'YOUR_SECURE_PASSWORD') { err.textContent = t('setupPasswordDefault'); err.style.display = 'block'; return; }
-    try {
-        const res = await fetch('/auth/set-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ newPassword: p1, language: (window.__LANG || 'de') })
-        });
-        if (res.ok) {
-            // Auto-Login mit neuem Passwort
-            localStorage.setItem('dashboardToken', p1);
-            localStorage.setItem('dashboardLang', (window.__LANG || 'de'));
-            document.getElementById('newPassword').value = '';
-            document.getElementById('newPassword2').value = '';
-            toggleSetup(false);
-            toggleOverlay(false);
-            toggleOffline(false);
-            startPolling();
-        } else {
-            const txt = await res.text();
-            err.textContent = txt || t('setupSetPasswordError');
-            err.style.display = 'block';
-        }
-    } catch (e) {
-        err.textContent = t('setupNetworkError');
-        err.style.display = 'block';
-        toggleOffline(true);
-    }
-}
-
-// Init
+// ---------- Start ----------
 (async function init() {
-    await checkAuthSetup();
-    const token = localStorage.getItem('dashboardToken');
-    if (token) { toggleOverlay(false); startPolling(); }
-    else { toggleOverlay(true); setLiveState('warn', t('notLoggedIn')); }
-    applyI18n(); highlightLang();
+    localStorage.removeItem('dashboardToken'); // altes Format (Klartext-Passwort) entfernen
+    try {
+        const status = await api('/auth/status', { auth: false });
+        if (!localStorage.getItem('dashboardLang') && status && status.language) window.__LANG = status.language;
+    } catch (_) { /* Offline-Overlay übernimmt bei Bedarf */ }
+    applyI18n();
+    highlightLang();
+    if (getToken()) startPolling();
+    else onSessionLost();
 })();
-
