@@ -24,7 +24,8 @@
             <div class="row">
                 <div class="indicator"><span id="liveDot" class="dot"></span><span class="muted" id="liveText">Warte auf
                         Daten…</span></div>
-                <button id="logoutBtn" class="pill" onclick="logout()">Logout</button>
+                <button id="changePwBtn" class="pill" data-action="openChangePassword">Passwort ändern</button>
+                <button id="logoutBtn" class="pill" data-action="logout">Logout</button>
             </div>
         </header>
         <div class="grid">
@@ -32,7 +33,7 @@
                 <div class="toolbar">
                     <h3 id="titleOnlinePlayers">Online-Spieler</h3>
                     <div class="row">
-                        <button id="manualRefreshBtn" class="pill" onclick="manualRefresh()">Manuell
+                        <button id="manualRefreshBtn" class="pill" data-action="manualRefresh">Manuell
                             aktualisieren</button>
                         <span class="pill muted" id="lastUpdated">–</span>
                     </div>
@@ -52,20 +53,20 @@
                         <div id="tps1m" class="value">—</div>
                     </div>
                 </div>
+                <div class="muted small" id="mcVersion" style="margin-top:6px;"></div>
                 <div class="actions" style="margin-top:12px;">
-                    <button id="restartBtn" class="success" onclick="confirmRestart()">Server neustarten</button>
-                    <button id="stopBtn" class="danger" onclick="confirmStop()">Server stoppen</button>
+                    <button id="restartBtn" class="success" data-action="confirmRestart">Server neustarten</button>
+                    <button id="stopBtn" class="danger" data-action="confirmStop">Server stoppen</button>
                 </div>
                 <div class="row" style="margin-top:12px; align-items:center; justify-content:space-between;">
                     <div class="muted" id="whitelistTitle">Whitelist</div>
-                    <label class="switch"><input type="checkbox" id="whitelistToggle"
-                            onchange="toggleWhitelist(this.checked)"><span class="slider"></span></label>
+                    <label class="switch"><input type="checkbox" id="whitelistToggle"><span class="slider"></span></label>
                 </div>
             </aside>
             <section class="card" id="whitelistCard" style="display:none;">
                 <div class="toolbar">
                     <h3>Whitelist</h3>
-                    <button class="icon-btn small" title="Spieler hinzufügen" onclick="addWhitelistDialog()">➕</button>
+                    <button class="icon-btn small" id="addWlBtn" title="Spieler hinzufügen" data-action="addWhitelistDialog">➕</button>
                 </div>
                 <div id="whitelist" class="players"></div>
                 <div id="whitelistEmpty" class="empty">Keine Spieler auf der Whitelist</div>
@@ -83,7 +84,7 @@
                 <div class="toolbar">
                     <h3 id="opsTitle">Operatoren</h3>
                     <button class="icon-btn small" id="addOpBtn" title="Operator hinzufügen"
-                        onclick="addOpDialog()">➕</button>
+                        data-action="addOpDialog">➕</button>
                 </div>
                 <div id="ops" class="players"></div>
                 <div id="opsEmpty" class="empty">Keine Operatoren</div>
@@ -94,9 +95,8 @@
                 </div>
                 <pre id="console" class="console"></pre>
                 <div class="console-input">
-                    <input id="cmdInput" type="text" placeholder="Befehl eingeben und Enter drücken…"
-                        onkeydown="if(event.key==='Enter'){sendCommand();}">
-                    <button id="sendBtn" class="primary" onclick="sendCommand()">Senden</button>
+                    <input id="cmdInput" type="text" maxlength="1000" autocomplete="off" placeholder="Befehl eingeben und Enter drücken…">
+                    <button id="sendBtn" class="primary" data-action="sendCommand">Senden</button>
                 </div>
             </section>
         </div>
@@ -107,8 +107,8 @@
             <h2 id="loginTitle">Anmelden</h2>
             <div id="loginHint" class="small">Gib dein Dashboard-Passwort ein.</div>
             <div class="row" style="margin-top:12px;">
-                <input type="password" id="password" placeholder="Passwort">
-                <button id="loginBtn" class="primary" onclick="login()">Login</button>
+                <input type="password" id="password" placeholder="Passwort" autocomplete="current-password">
+                <button id="loginBtn" class="primary" data-action="login">Login</button>
             </div>
             <div id="loginError" class="error">Falsches Passwort</div>
             <div class="footer">
@@ -117,23 +117,24 @@
         </div>
     </div>
 
-    <!-- Setup Overlay (Passwort setzen, wenn Default) -->
+    <!-- Passwort ändern (Pflicht nach erstem Login mit erzeugtem Passwort) -->
     <div id="setupOverlay" class="overlay" aria-hidden="true">
         <div class="login-card">
-            <h2 id="setupTitle">Erstes Setup</h2>
-            <div id="setupHint" class="small">Das Standardpasswort ist aktiv. Bitte setze ein neues Passwort (nicht
-                "YOUR_SECURE_PASSWORD").</div>
+            <h2 id="setupTitle">Passwort ändern</h2>
+            <div id="setupHint" class="small"></div>
 
             <div class="lang-picker">
                 <span id="chooseLanguageLabel">Sprache wählen</span>
-                <button id="btnLangDe" class="lang-btn" onclick="setLang('de')">🇩🇪 de</button>
-                <button id="btnLangEn" class="lang-btn" onclick="setLang('en')">🇬🇧 en</button>
+                <button id="btnLangDe" class="lang-btn" data-action="setLang" data-arg="de">🇩🇪 de</button>
+                <button id="btnLangEn" class="lang-btn" data-action="setLang" data-arg="en">🇬🇧 en</button>
             </div>
 
             <div class="row" style="margin-top:12px;">
-                <input type="password" id="newPassword" placeholder="Neues Passwort">
-                <input type="password" id="newPassword2" placeholder="Wiederholen">
-                <button id="savePwBtn" class="primary" onclick="setNewPassword()">Speichern</button>
+                <input type="password" id="currentPassword" placeholder="Aktuelles Passwort" autocomplete="current-password">
+                <input type="password" id="newPassword" placeholder="Neues Passwort" autocomplete="new-password">
+                <input type="password" id="newPassword2" placeholder="Wiederholen" autocomplete="new-password">
+                <button id="savePwBtn" class="primary" data-action="setNewPassword">Speichern</button>
+                <button id="cancelPwBtn" class="pill" data-action="closeChangePassword">Abbrechen</button>
             </div>
             <div id="setupError" class="error"></div>
             <div class="footer">
@@ -149,7 +150,7 @@
             <div id="offlineDesc" class="offline-desc">Wir können den Server aktuell nicht erreichen. Prüfe die
                 Verbindung oder versuche es erneut.</div>
             <div class="row" style="justify-content:center;">
-                <button id="retryBtn" class="pill" onclick="retryConnect()">Erneut versuchen</button>
+                <button id="retryBtn" class="pill" data-action="retryConnect">Erneut versuchen</button>
             </div>
         </div>
     </div>

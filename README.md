@@ -1,227 +1,129 @@
 # TheDashboard
 
-A lightweight web dashboard for your Paper/Spigot Minecraft server. It runs an embedded HTTP server and ships a minimal single‑page UI to manage players, view live logs, run console commands, and control the server.
+A lightweight web dashboard for your Paper/Purpur Minecraft server. It runs an embedded HTTP server (JDK built-in, no extra libraries) and ships a single-page UI to manage players, view live logs, run console commands and control the server.
 
-— English below —
+- 🇩🇪 Deutsch: [Übersicht](#-übersicht-deutsch)
+- 🇬🇧 English: [Overview](#-overview-english)
+
+---
 
 ## 🇩🇪 Übersicht (Deutsch)
 
 ### Funktionen
-- Web-Dashboard unter `http://<host>:<port>/` (Standardport: 4646)
-- Login per Bearer-Token (Passwort) mit Erst-Setup-Dialog
-- Online-Spieler anzeigen (inkl. OP-Badge)
-- Spieler verwalten: Kick, Ban, Unban, OP/Deop
-- Gebannte Spieler mit Grund und Ablaufdatum
-- Operatoren-Liste inkl. Deop und OP hinzufügen
-- Live-Serverlogs (Konsole) mit Auto-Scroll
-- Befehle an die Server-Konsole senden
-- Server stoppen und neu starten (Paper)
-- Whitelist umschaltbar (Switch) und verwalten: Liste einsehen, Spieler hinzufügen/entfernen
-- Live-TPS-Anzeige (1m)
+- Online-Spieler ansehen und verwalten: Kick, Ban, Unban, OP/Deop
+- Gebannte Spieler (mit Grund und Ablauf) und Operatoren
+- Whitelist an/aus und Spieler hinzufügen/entfernen
+- Live-Konsole (latest.log) und Konsolenbefehle senden
+- Server stoppen und neu starten
+- TPS (1 Minute), Spielerzahl, Minecraft-Version
+- Deutsch und Englisch
 
 ### Voraussetzungen
-- Java 21
-- Paper 1.21.x (getestet gegen API 1.21.8)
+- Paper oder Purpur 1.21 – 26.x
+- Java 21 (für 26.x verlangt Paper selbst Java 25)
 
 ### Installation
-1. JAR in den `plugins/`-Ordner deines Paper-Servers legen.
-2. Server starten.
-3. Im Browser `http://<server-ip>:4646/` öffnen.
-4. Beim ersten Start ist das Standardpasswort aktiv. Setze im Overlay ein neues Passwort oder trage es in die `config.yml` ein.
+1. `TheDashboard-<version>.jar` nach `plugins/` kopieren und den Server starten.
+2. **Beim ersten Start wird ein zufälliges Passwort erzeugt und in der Serverkonsole angezeigt.**
+3. `http://<server-ip>:4646/` öffnen und mit diesem Passwort anmelden.
+4. Danach verlangt das Dashboard ein eigenes Passwort (mindestens 8 Zeichen).
 
-### Konfiguration (config.yml)
+Passwort vergessen? In der Serverkonsole: `/thedashboard resetpassword` (Berechtigung `thedashboard.admin`, Standard: OP).
+
+### Konfiguration (`plugins/TheDashboard/config.yml`)
 ```yaml
 webserver:
   port: 4646
-  password: "YOUR_SECURE_PASSWORD" # Bitte ändern!
-  # Optional: Pfad zur Logdatei, falls Auto-Erkennung nicht passt
-  # logFile: "/absolute/path/to/logs/latest.log"
+  bind: "0.0.0.0"        # "127.0.0.1" = nur lokal, z. B. hinter Reverse-Proxy
+  trust-proxy: false     # true nur hinter einem Proxy, der X-Forwarded-For setzt
+  password: ""           # hier eintragen + Neustart = neues Passwort (wird gehasht, Feld wird geleert)
+  session-hours: 12      # Anmeldung läuft nach so vielen Stunden Inaktivität ab
+  language: "de"         # "de" oder "en"
+  # log-file: ""         # falls die Logs nicht unter logs/latest.log liegen
 ```
-Hinweise:
-- Das Passwort dient als Bearer-Token. Wähle ein starkes, geheimes Passwort.
-- Ändere unbedingt das Standardpasswort ("YOUR_SECURE_PASSWORD").
 
 ### Sicherheit
-- Alle Endpunkte außer `/`, `/frontend`, `/favicon.ico`, `/auth/status` und `/auth/set-password` sind durch den `Authorization: Bearer <password>` Header geschützt.
-- Wenn das Dashboard von außen erreichbar ist: hinter einen Reverse Proxy packen und HTTPS aktivieren; Firewall-Regeln setzen.
+- Das Passwort wird nur als PBKDF2-Hash gespeichert, nie im Klartext.
+- Nach dem Login gibt es ein zufälliges Sitzungs-Token mit Ablaufzeit; das Passwort selbst bleibt nicht im Browser.
+- Nach 5 Fehlversuchen wird die IP gesperrt, mit jedem weiteren Fehlversuch länger (bis 15 Minuten).
+- Alle Aktionen werden mit IP in der Serverkonsole protokolliert.
+- Strenge Content-Security-Policy, keine Inline-Skripte.
+- **Empfehlung:** Das Dashboard nicht ungeschützt ins Internet stellen. Besser `bind: "127.0.0.1"` und einen Reverse-Proxy (nginx, Caddy) mit HTTPS davor setzen, oder per Firewall/VPN beschränken. Ohne HTTPS gehen Passwort und Token unverschlüsselt über das Netz.
 
-### Web-UI
-- Aufruf: `http://<host>:<port>/` oder `…/frontend`
-- Enthält: Spieler-Liste, Bans, Operatoren, Konsole, Buttons für Restart/Stop, sowie Login-/Setup-Overlay.
-- Whitelist: Über einen Switch in der Server-Karte aktivier-/deaktivierbar. Wenn aktiv, erscheint eine Whitelist-Karte mit Liste; Spieler können über ein Plus-Icon hinzugefügt oder per Papierkorb entfernt werden.
-- Server-Karte zeigt zusätzlich die TPS (1 Minute Durchschnitt) an.
+### REST-API
+Anmelden mit `POST /auth/login`, danach bei jeder Anfrage `Authorization: Bearer <token>` mitsenden. Alle Anfragen und Antworten sind JSON. Fehler kommen als `{ "error": "<code>", "message": "..." }`.
 
-### REST-API (Kurzreferenz)
-Bei geschützten Endpunkten immer den Header `Authorization: Bearer <password>` mitsenden.
+| Methode | Pfad | Body | Beschreibung |
+|---|---|---|---|
+| GET | `/auth/status` | – | Sprache (ohne Login) |
+| POST | `/auth/login` | `{ password }` | → `{ token, mustChangePassword }` (ohne Login) |
+| POST | `/auth/logout` | – | Sitzung beenden |
+| POST | `/auth/change-password` | `{ currentPassword, newPassword, language? }` | → neues `{ token }`, andere Sitzungen werden abgemeldet |
+| POST | `/settings/language` | `{ language }` | `de` oder `en` |
+| GET | `/state` | – | Spieler, Bans, Ops, Whitelist, TPS, Version |
+| GET | `/logs?since=<id>` | – | Nur neue Logzeilen → `{ lines, last, reset }` |
+| POST | `/command` | `{ cmd }` | Konsolenbefehl → `{ ok, known }` |
+| POST | `/kick` | `{ name, reason? }` | |
+| POST | `/ban` | `{ name, reason? }` | |
+| POST | `/unban` | `{ name }` | |
+| POST | `/op`, `/deop` | `{ name }` | |
+| POST | `/whitelist/enable` | `{ enabled: true/false }` | |
+| POST | `/whitelist/add`, `/whitelist/remove` | `{ name }` | |
+| POST | `/stop`, `/restart` | – | |
 
-- GET `/auth/status` → `{ "default": boolean }` (ohne Auth)
-- POST `/auth/set-password` Body: `{ "newPassword": "..." }` (nur solange Standardpasswort aktiv ist; ohne Auth)
-- GET `/players` → `[{ name: string, op: boolean }]`
-- GET `/banned` → `[{ name, created, expires, reason, source }]` (Zeitstempel in ms; `expires` null für permanent)
-- GET `/ops` → `["Name1", "Name2", …]`
-- GET `/logs` → `{ lines: string[] }`
-- POST `/kick` Body: `{ name: string, reason?: string }`
-- POST `/ban` Body: `{ name: string, reason?: string }`
-- POST `/unban` Body: `{ name: string }`
-- POST `/op` Body: `{ name: string }`
-- POST `/deop` Body: `{ name: string }`
-- POST `/command` Body: `{ cmd: string }`
-- GET `/stop` → Server fährt herunter
-- GET `/restart` → Server Neustart (falls verfügbar)
-- GET `/tps` → `{ tps1m: number|null, tps5m: number|null, tps15m: number|null }`
-- GET `/whitelist/status` → `{ enabled: boolean }`
-- POST `/whitelist/enable` Body: `{ enabled: boolean }`
-- GET `/whitelist/list` → `["Spieler1", "Spieler2", …]`
-- POST `/whitelist/add` Body: `{ name: string }`
-- POST `/whitelist/remove` Body: `{ name: string }`
-
-Beispiele (cURL):
+Beispiel:
 ```bash
-# TPS lesen
-curl -H "Authorization: Bearer <PW>" http://localhost:4646/tps
-
-# Whitelist aktivieren/deaktivieren
-curl -H "Authorization: Bearer <PW>" -H "Content-Type: application/json" \
-  -d '{"enabled":true}' \
-  http://localhost:4646/whitelist/enable
-
-# Whitelist-Liste lesen
-curl -H "Authorization: Bearer <PW>" http://localhost:4646/whitelist/list
-
-# Spieler zur Whitelist hinzufügen/entfernen
-curl -H "Authorization: Bearer <PW>" -H "Content-Type: application/json" \
-  -d '{"name":"Player123"}' \
-  http://localhost:4646/whitelist/add
-
-curl -H "Authorization: Bearer <PW>" -H "Content-Type: application/json" \
-  -d '{"name":"Player123"}' \
-  http://localhost:4646/whitelist/remove
+TOKEN=$(curl -s -X POST -H "Content-Type: application/json" -d '{"password":"<PW>"}' http://localhost:4646/auth/login | jq -r .token)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:4646/state
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"cmd":"say Hallo"}' http://localhost:4646/command
 ```
 
-### Build aus dem Quellcode
-- Voraussetzungen: Java 21, Internetzugang für Dependencies.
-- Bauen:
-```bash
-./gradlew build
-```
-- Artefakt: `build/libs/TheDashboard-1.0-SNAPSHOT.jar`
+### Build und Release
+- Bauen: `./gradlew build` → `build/libs/TheDashboard-<version>.jar`
+- Testserver: `./gradlew runServer -PtestMcVersion=1.21.11`
+- Release: Auf GitHub ein Release mit Tag `v1.2` veröffentlichen. Der Workflow `.github/workflows/release.yml` baut dann und lädt nach Modrinth hoch (Secret `MODRINTH_TOKEN` nötig). Die Spielversionen stehen in `gradle.properties`.
 
 ### Fehlerbehebung
-- Port belegt: `webserver.port` in `config.yml` ändern.
-- Kein Log im Dashboard: `webserver.logFile` auf die korrekte `latest.log` zeigen lassen.
-- 401 Unauthorized: Authorization-Header prüfen und Passwort mit UI/Config setzen.
-- Netzwerk/Firewall prüfen, wenn das Frontend „offline“ meldet.
+- „Port bereits belegt“: `webserver.port` ändern.
+- 401: Sitzung abgelaufen, neu anmelden.
+- 429: Zu viele Fehlversuche, kurz warten.
+- Keine Logs: `webserver.log-file` setzen.
 
-— — —
+---
 
 ## 🇬🇧 Overview (English)
 
 ### Features
-- Web dashboard at `http://<host>:<port>/` (default port: 4646)
-- Login via bearer token (password) with first‑run setup dialog
-- View online players (with OP badge)
-- Player management: kick, ban, unban, op/deop
-- Banned players with reason and expiry
-- Operators list with deop and add-op
-- Live server logs (console) with auto‑scroll
-- Send commands to the server console
-- Stop and restart the server (Paper)
-- Whitelist toggle and management: view list, add/remove players
-- Live TPS display (1m) 
+- View and manage online players: kick, ban, unban, op/deop
+- Banned players (with reason and expiry) and operators
+- Toggle whitelist, add/remove players
+- Live console (latest.log) and console commands
+- Stop and restart the server
+- TPS (1 minute), player count, Minecraft version
+- German and English UI
 
 ### Requirements
-- Java 21
-- Paper 1.21.x (built against API 1.21.8)
+- Paper or Purpur 1.21 – 26.x
+- Java 21 (Paper itself requires Java 25 for 26.x)
 
 ### Installation
-1. Drop the JAR into your server’s `plugins/` folder.
-2. Start the server.
-3. Open `http://<server-ip>:4646/` in your browser.
-4. On first start the default password is active. Set a new password in the setup overlay or in `config.yml`.
+1. Copy `TheDashboard-<version>.jar` into `plugins/` and start the server.
+2. **On first start a random password is generated and printed in the server console.**
+3. Open `http://<server-ip>:4646/` and sign in with it.
+4. You will then be asked to choose your own password (at least 8 characters).
 
-### Configuration (config.yml)
-```yaml
-webserver:
-  port: 4646
-  password: "YOUR_SECURE_PASSWORD" # Change this!
-  # Optional: path to the log file if auto‑detection doesn't match
-  # logFile: "/absolute/path/to/logs/latest.log"
-```
-Notes:
-- The password acts as a bearer token. Choose a strong secret.
-- You must change the default password ("YOUR_SECURE_PASSWORD").
+Forgot the password? In the server console: `/thedashboard resetpassword` (permission `thedashboard.admin`, default: op).
+
+### Configuration
+See the German section above; the keys are the same. Setting `password` and restarting sets a new password (it is hashed and the field is cleared).
 
 ### Security
-- All endpoints except `/`, `/frontend`, `/favicon.ico`, `/auth/status` and `/auth/set-password` require `Authorization: Bearer <password>`.
-- If exposed publicly, place behind a reverse proxy and enable HTTPS; restrict access via firewall.
+- Password stored only as a PBKDF2 hash.
+- Login returns a random, expiring session token; the password is not kept in the browser.
+- IP lockout after 5 failed attempts, increasing up to 15 minutes.
+- All actions are logged with the client IP in the server console.
+- Strict Content Security Policy, no inline scripts.
+- **Recommendation:** don't expose the dashboard directly. Use `bind: "127.0.0.1"` behind a reverse proxy with HTTPS, or restrict access by firewall/VPN.
 
-### Web UI
-- Access via `http://<host>:<port>/` or `…/frontend`.
-- Includes: player list, bans, operators, console, restart/stop buttons, and login/setup overlays.
-- Whitelist: switch in the server card toggles whitelist on/off. When enabled, a whitelist card appears; players can be added via plus icon and removed via trash icon.
-- Server card shows TPS (1-minute average).
-
-### REST API (Quick Reference)
-Always send `Authorization: Bearer <password>` for protected endpoints.
-
-- GET `/auth/status` → `{ "default": boolean }` (no auth)
-- POST `/auth/set-password` Body: `{ "newPassword": "..." }` (only while default password is active; no auth)
-- GET `/players` → `[{ name: string, op: boolean }]`
-- GET `/banned` → `[{ name, created, expires, reason, source }]` (timestamps in ms; `expires` null for permanent)
-- GET `/ops` → `["Name1", "Name2", …]`
-- GET `/logs` → `{ lines: string[] }`
-- POST `/kick` Body: `{ name: string, reason?: string }`
-- POST `/ban` Body: `{ name: string, reason?: string }`
-- POST `/unban` Body: `{ name: string }`
-- POST `/op` Body: `{ name: string }`
-- POST `/deop` Body: `{ name: string }`
-- POST `/command` Body: `{ cmd: string }`
-- GET `/stop` → stops the server
-- GET `/restart` → restarts the server (if available)
-- GET `/tps` → `{ tps1m: number|null, tps5m: number|null, tps15m: number|null }`
-- GET `/whitelist/status` → `{ enabled: boolean }`
-- POST `/whitelist/enable` Body: `{ enabled: boolean }`
-- GET `/whitelist/list` → `["Player1", "Player2", …]`
-- POST `/whitelist/add` Body: `{ name: string }`
-- POST `/whitelist/remove` Body: `{ name: string }`
-
-Examples (cURL):
-```bash
-# Read TPS
-curl -H "Authorization: Bearer <PW>" http://localhost:4646/tps
-
-# Toggle whitelist
-curl -H "Authorization: Bearer <PW>" -H "Content-Type: application/json" \
-  -d '{"enabled":true}' \
-  http://localhost:4646/whitelist/enable
-
-# Fetch whitelist
-curl -H "Authorization: Bearer <PW>" http://localhost:4646/whitelist/list
-
-# Add/remove whitelist entries
-curl -H "Authorization: Bearer <PW>" -H "Content-Type: application/json" \
-  -d '{"name":"Player123"}' \
-  http://localhost:4646/whitelist/add
-
-curl -H "Authorization: Bearer <PW>" -H "Content-Type: application/json" \
-  -d '{"name":"Player123"}' \
-  http://localhost:4646/whitelist/remove
-```
-
-### Build from source
-- Prereqs: Java 21, internet access for dependencies.
-- Build:
-```bash
-./gradlew build
-```
-- Output: `build/libs/TheDashboard-1.0-SNAPSHOT.jar`
-
-### Troubleshooting
-- Port in use: change `webserver.port` in `config.yml`.
-- No logs visible: set `webserver.logFile` to the correct `latest.log` path.
-- 401 Unauthorized: check Authorization header and set the password via UI/config.
-- If the UI shows “offline”, check network/firewall.
-
-### Credits
-- NanoHTTPD (embedded HTTP server)
-- org.json (JSON utilities)
+### REST API
+Sign in with `POST /auth/login`, then send `Authorization: Bearer <token>`. See the table in the German section.

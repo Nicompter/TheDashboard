@@ -1,12 +1,14 @@
 // build.gradle (Groovy)
 plugins {
     id 'java'
-    id 'com.github.johnrengelman.shadow' version '8.1.1'
+    id 'com.gradleup.shadow' version '8.3.9'
     id 'xyz.jpenilla.run-paper' version '2.3.1'
+    id 'com.modrinth.minotaur' version '2.10.0'
 }
 
 group = 'de.nicompter'
-version = '1.0'
+// Version kommt aus gradle.properties (pluginVersion) oder per -PpluginVersion=1.2 aus dem Release-Workflow
+version = project.findProperty('pluginVersion') ?: '0.0.0-dev'
 
 repositories {
     mavenCentral()
@@ -18,8 +20,8 @@ repositories {
 
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT'
-    implementation 'org.nanohttpd:nanohttpd:2.3.1'
-    implementation 'org.json:json:20240303'
+    implementation 'org.json:json:20260814'
+    implementation 'org.bstats:bstats-bukkit:3.2.1'
 }
 
 def targetJavaVersion = 21
@@ -42,16 +44,11 @@ tasks {
     shadowJar {
         archiveClassifier.set('')
 
-        // Relocations vorerst entfernt, da ASM/Remapper Java 21 Bytecode nicht unterstützt
-        // relocate 'org.json', 'de.nicompter.shadow.org.json'
-        // relocate 'org.nanohttpd', 'de.nicompter.shadow.org.nanohttpd'
+        // Mitgelieferte Bibliotheken in eigenen Namespace verschieben,
+        // damit sie nicht mit anderen Plugins kollidieren (Shadow 8.3+ kann Java-21-Bytecode)
+        relocate 'org.json', 'de.nicompter.theDashboard.libs.json'
+        relocate 'org.bstats', 'de.nicompter.theDashboard.libs.bstats'
 
-        // Minimize deaktiviert, da es mit Java 21 zu "Unsupported class file major version 65" führen kann
-        // (UnusedTracker/jdependency/ASM-Support). Bei Bedarf später mit kompatibler Version wieder aktivieren.
-        // minimize {
-        //     exclude(dependency('org.nanohttpd:nanohttpd'))
-        //     exclude(dependency('org.json:json'))
-        // }
     }
 
     build {
@@ -71,4 +68,27 @@ processResources {
     filesMatching('plugin.yml') {
         expand props
     }
+}
+// Testserver: ./gradlew runServer -PtestMcVersion=26.3
+tasks.named('runServer') {
+    minecraftVersion(project.findProperty('testMcVersion') ?: '1.21.8')
+}
+
+// ---- Modrinth-Upload (Minotaur) ----
+// Lokal: MODRINTH_TOKEN setzen, dann ./gradlew modrinth
+// In GitHub Actions übernimmt das .github/workflows/release.yml
+modrinth {
+    token = System.getenv('MODRINTH_TOKEN')
+    projectId = 'thedashboard'
+    versionNumber = project.version.toString()
+    versionName = "TheDashboard ${project.version}"
+    versionType = project.findProperty('modrinthVersionType') ?: 'release'
+    uploadFile = tasks.shadowJar
+    gameVersions = project.property('modrinthGameVersions').toString().split(',').collect { it.trim() }.findAll { it }
+    loaders = ['paper', 'purpur']
+    changelog = System.getenv('MODRINTH_CHANGELOG') ?: "Siehe https://github.com/Nicompter/TheDashboard/releases"
+    // Projektbeschreibung auf Modrinth aus PLUGIN_DESCRIPTION.md übernehmen (Task: modrinthSyncBody)
+    // Testlauf ohne Upload: ./gradlew modrinth -PmodrinthDryRun
+    debugMode = project.hasProperty('modrinthDryRun')
+    syncBodyFrom = rootProject.file('PLUGIN_DESCRIPTION.md').text
 }

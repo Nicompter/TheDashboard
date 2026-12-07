@@ -1,6 +1,28 @@
-# Webserver-Konfiguration
+# TheDashboard – Konfiguration
 webserver:
+  # Port der Weboberfläche
   port: 4646
-  password: "YOUR_SECURE_PASSWORD"
+
+  # Netzwerkadresse, auf der das Dashboard lauscht.
+  #   "0.0.0.0"   = von überall erreichbar (Standard)
+  #   "127.0.0.1" = nur vom Server selbst, z. B. hinter einem Reverse-Proxy mit HTTPS (empfohlen)
+  bind: "0.0.0.0"
+
+  # Nur auf true setzen, wenn ein Reverse-Proxy davor sitzt, der X-Forwarded-For setzt.
+  # Dann wird die echte Client-IP für die Login-Sperre verwendet.
+  trust-proxy: false
+
+  # Passwort ändern: Hier ein neues Passwort eintragen und den Server neu starten.
+  # Es wird beim Start automatisch als Hash gespeichert und dieses Feld wieder geleert.
+  # Bleibt das Feld beim ersten Start leer, wird ein zufälliges Passwort erzeugt und in der Konsole ausgegeben.
+  # Alternativ in der Konsole: /thedashboard resetpassword
+  password: ""
+
+  # Wie lange eine Anmeldung ohne Aktivität gültig bleibt (Stunden)
+  session-hours: 12
+
   # Sprache der Weboberfläche: "de" oder "en"
   language: "de"
+
+  # Optional: Pfad zur Logdatei, falls nicht logs/latest.log
+  # log-file: ""

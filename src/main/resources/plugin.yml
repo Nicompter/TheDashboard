@@ -1,4 +1,19 @@
 name: TheDashboard
-version: "1.0"
+version: '${version}'
 main: de.nicompter.theDashboard.TheDashboard
 api-version: '1.21'
+description: Lightweight web dashboard to manage your Paper server from the browser.
+author: Nicompter
+website: https://modrinth.com/plugin/thedashboard
+
+commands:
+  thedashboard:
+    description: Dashboard verwalten (resetpassword)
+    usage: /<command> resetpassword
+    aliases: [dashboard]
+    permission: thedashboard.admin
+
+permissions:
+  thedashboard.admin:
+    description: Darf das Dashboard-Passwort zurücksetzen
+    default: op
