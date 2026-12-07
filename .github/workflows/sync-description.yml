@@ -6,7 +6,7 @@ name: Sync Modrinth description
 on:
   push:
     branches: [main]
-    paths: [PLUGIN_DESCRIPTION.md]
+    paths: [PLUGIN_DESCRIPTION.md, .github/workflows/sync-description.yml]
   workflow_dispatch:
 
 permissions:
