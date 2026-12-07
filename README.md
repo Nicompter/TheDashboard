@@ -1,6 +1,6 @@
 # TheDashboard
 
-A lightweight web dashboard for your Paper/Spigot Minecraft server. It runs an embedded HTTP server and ships a minimal single‑page UI to manage players, view live logs, run console commands, and control the server.
+A lightweight web dashboard for your Paper/Purpur Minecraft server. It runs an embedded HTTP server and ships a minimal single‑page UI to manage players, view live logs, run console commands, and control the server.
 
 — English below —
 

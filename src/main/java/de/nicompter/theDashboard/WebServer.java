@@ -30,7 +30,7 @@ public class WebServer extends NanoHTTPD {
     }
 
     public void start() {
-        Logger nanoLogger = Logger.getLogger("fi.iki.elonen.NanoHTTPD");
+        Logger nanoLogger = Logger.getLogger(NanoHTTPD.class.getName());
         nanoLogger.setFilter(record -> {
             // Ignore SocketException: broken pipe
             if (record.getThrown() instanceof SocketException se) {

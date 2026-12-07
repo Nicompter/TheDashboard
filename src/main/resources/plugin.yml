@@ -1,4 +1,7 @@
 name: TheDashboard
-version: "1.0"
+version: '${version}'
 main: de.nicompter.theDashboard.TheDashboard
 api-version: '1.21'
+description: Lightweight web dashboard to manage your Paper server from the browser.
+author: Nicompter
+website: https://modrinth.com/plugin/thedashboard
